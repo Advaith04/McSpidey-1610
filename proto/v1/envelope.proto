@@ -1,0 +1,76 @@
+syntax = "proto3";
+
+package mcspidey.v1;
+
+option go_package = "github.com/Advaith04/McSpidey-1610/internal/pb/v1;pbv1";
+
+// client (maybe routed later to rest etc. protocol)
+
+// Envelope is the durable, sequenced unit of a conversation. It is identical
+// on every transport (WebSocket, WebRTC, relay) and is what gets written to
+// the per-conversation log.
+message Envelope {
+  // Conversation this message belongs to. Also the partition/ordering key.
+  string conv_id = 1;
+
+  // Sender-generated UUIDv7. Idempotency key: the server dedupes on
+  // (sender_device, client_msg_id) and returns the original seq on resend.
+  string client_msg_id = 2;
+
+  // Server-assigned, monotonically increasing per conversation. Clients send 0.
+  uint64 seq = 3;
+
+  string sender_user = 4;
+  string sender_device = 5;
+
+  MsgType type = 6;
+
+  // Opaque to the relay. Contains an encoded TextPayload / ReceiptPayload /
+  // etc. Kept as bytes so E2EE can wrap it later without a wire change.
+  bytes payload = 7;
+
+  // Server receive time in unix milliseconds. Authoritative; client clocks
+  // are advisory only.
+  int64 ts = 8;
+
+  // Device signature over fields 1-8. Generated always; verified only when
+  // VERIFY_SIGS is enabled (off in v1).
+  bytes sig = 9;
+
+  // Wire format version. Bump only for breaking changes.
+  uint32 version = 10;
+}
+
+enum MsgType {
+  MSG_TYPE_UNSPECIFIED = 0;
+  MSG_TYPE_TEXT = 1;
+  MSG_TYPE_RECEIPT = 2;
+  MSG_TYPE_MEMBERSHIP = 3;
+  MSG_TYPE_TYPING = 4;
+}
+
+enum ReceiptKind {
+  RECEIPT_KIND_UNSPECIFIED = 0;
+  RECEIPT_KIND_DELIVERED = 1;
+  RECEIPT_KIND_READ = 2;
+}
+
+// Body of a MSG_TYPE_TEXT envelope.
+message TextPayload {
+  string text = 1;
+  string reply_to_client_msg_id = 2;
+}
+
+// Body of a MSG_TYPE_RECEIPT envelope. Receipts are ordinary log entries so
+// they replicate, resume, and sync across devices for free.
+message ReceiptPayload {
+  string target_client_msg_id = 1;
+  uint64 up_to_seq = 2;
+  ReceiptKind kind = 3;
+}
+
+// Body of a MSG_TYPE_TYPING envelope. Ephemeral by convention: not retained
+// for history, but still sequenced for ordering.
+message TypingPayload {
+  bool typing = 1;
+}

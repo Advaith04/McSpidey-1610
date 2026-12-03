@@ -1,0 +1,94 @@
+syntax = "proto3";
+
+package mcspidey.v1;
+
+option go_package = "github.com/Advaith04/McSpidey-1610/internal/pb/v1;pbv1";
+
+import "v1/envelope.proto";
+
+// Every WebSocket binary message is exactly one ClientFrame or ServerFrame.
+// No JSON, no framing headers: protobuf is the frame.
+
+message ClientFrame {
+  oneof body {
+    SendRequest send = 1;
+    SubscribeRequest subscribe = 2;
+    UnsubscribeRequest unsubscribe = 3;
+    ClientAck ack = 4;
+    Ping ping = 5;
+  }
+}
+
+message SendRequest {
+  // seq must be 0 and sender_user/sender_device must match the connection
+  // identity; the server overwrites sender fields from the handshake.
+  Envelope envelope = 1;
+}
+
+message SubscribeRequest {
+  string conv_id = 1;
+  // Stream every envelope with seq > since_seq, then continue live.
+  uint64 since_seq = 2;
+}
+
+message UnsubscribeRequest {
+  string conv_id = 1;
+}
+
+// ClientAck reports that this device received or read a server envelope.
+// The server turns it into a MSG_TYPE_RECEIPT log entry.
+message ClientAck {
+  string conv_id = 1;
+  uint64 seq = 2;
+  ReceiptKind kind = 3;
+}
+
+message Ping {
+  int64 client_time = 1;
+}
+
+message ServerFrame {
+  oneof body {
+    Welcome welcome = 1;
+    Ack ack = 2;
+    Envelope envelope = 3;
+    Subscribed subscribed = 4;
+    Error error = 5;
+    Pong pong = 6;
+  }
+}
+
+message Welcome {
+  string user_id = 1;
+  string device_id = 2;
+  int64 server_time = 3;
+  string server_id = 4;
+}
+
+// Ack is the server_ack: the envelope is durably ordered. duplicate=true
+// means this client_msg_id was already accepted and seq is the original.
+message Ack {
+  string conv_id = 1;
+  string client_msg_id = 2;
+  uint64 seq = 3;
+  int64 ts = 4;
+  bool duplicate = 5;
+}
+
+message Subscribed {
+  string conv_id = 1;
+  uint64 latest_seq = 2;
+}
+
+message Error {
+  // Stable machine-readable codes, see docs/protocol.md.
+  string code = 1;
+  string message = 2;
+  string client_msg_id = 3;
+  bool fatal = 4;
+}
+
+message Pong {
+  int64 client_time = 1;
+  int64 server_time = 2;
+}
